@@ -1,0 +1,63 @@
+# Keep OpenShift Virtualization live-migration limits the same on every OpenShift cluster in the "demo" set.
+# Starts in inform mode (report only). Switch spec.remediationAction to enforce to have ACM fix every cluster.
+apiVersion: v1
+kind: Namespace
+metadata: {name: acm-policies}
+---
+apiVersion: cluster.open-cluster-management.io/v1beta2
+kind: ManagedClusterSetBinding
+metadata: {name: demo, namespace: acm-policies}
+spec: {clusterSet: demo}
+---
+apiVersion: policy.open-cluster-management.io/v1
+kind: Policy
+metadata:
+  name: cnv-live-migration-limits
+  namespace: acm-policies
+  annotations:
+    policy.open-cluster-management.io/standards: NIST SP 800-53
+    policy.open-cluster-management.io/categories: CM Configuration Management
+    policy.open-cluster-management.io/controls: CM-2 Baseline Configuration
+    policy.open-cluster-management.io/description: Same live migration limits for OpenShift Virtualization on every cluster.
+spec:
+  remediationAction: inform
+  disabled: false
+  policy-templates:
+  - objectDefinition:
+      apiVersion: policy.open-cluster-management.io/v1
+      kind: ConfigurationPolicy
+      metadata: {name: cnv-live-migration-limits}
+      spec:
+        remediationAction: inform
+        severity: medium
+        object-templates:
+        - complianceType: musthave
+          objectDefinition:
+            apiVersion: hco.kubevirt.io/v1
+            kind: HyperConverged
+            metadata: {name: kubevirt-hyperconverged, namespace: openshift-cnv}
+            spec:
+              virtualization:
+                liveMigrationConfig:
+                  parallelMigrationsPerCluster: 10
+                  parallelOutboundMigrationsPerNode: 2
+---
+apiVersion: cluster.open-cluster-management.io/v1beta1
+kind: Placement
+metadata: {name: cnv-clusters, namespace: acm-policies}
+spec:
+  clusterSets: [demo]
+  predicates:
+  - requiredClusterSelector:
+      labelSelector:
+        matchLabels: {vendor: OpenShift}
+  tolerations:
+  - {key: cluster.open-cluster-management.io/unreachable, operator: Exists}
+  - {key: cluster.open-cluster-management.io/unavailable, operator: Exists}
+---
+apiVersion: policy.open-cluster-management.io/v1
+kind: PlacementBinding
+metadata: {name: cnv-live-migration-limits, namespace: acm-policies}
+placementRef: {name: cnv-clusters, kind: Placement, apiGroup: cluster.open-cluster-management.io}
+subjects:
+- {name: cnv-live-migration-limits, kind: Policy, apiGroup: policy.open-cluster-management.io}

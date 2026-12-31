@@ -1,0 +1,47 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-content
+data:
+  index.html: |
+    <!doctype html><html><head><title>ACM demo app</title>
+    <style>body{font-family:sans-serif;background:#0e0e0f;color:#fff;display:grid;place-items:center;height:100vh;margin:0}
+    h1{font-size:64px;margin:0}p{color:#c9c9cd;font-size:28px}b{color:#ee0000}</style></head>
+    <body><div><h1>Hello from the <b>fleet</b></h1><p>Deployed by ACM + Argo CD, straight from Git.</p></div></body></html>
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  labels: {app: web}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: web}}
+  template:
+    metadata: {labels: {app: web}}
+    spec:
+      containers:
+      - name: nginx
+        image: registry.access.redhat.com/ubi9/nginx-124:latest
+        command: [nginx, -g, "daemon off;"]
+        ports: [{containerPort: 8080}]
+        resources: {requests: {cpu: 20m, memory: 32Mi}}
+        volumeMounts: [{name: content, mountPath: /opt/app-root/src}]
+      volumes: [{name: content, configMap: {name: web-content}}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+spec:
+  selector: {app: web}
+  ports: [{port: 8080, targetPort: 8080}]
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: web
+spec:
+  to: {kind: Service, name: web}
+  port: {targetPort: 8080}
+  tls: {termination: edge, insecureEdgeTerminationPolicy: Redirect}

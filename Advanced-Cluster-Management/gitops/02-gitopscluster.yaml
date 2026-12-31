@@ -1,0 +1,34 @@
+# Register the OpenShift clusters of the "demo" set with the hub's Argo CD (OpenShift GitOps).
+# ACM creates an Argo CD cluster secret for every cluster this placement selects.
+apiVersion: cluster.open-cluster-management.io/v1beta1
+kind: Placement
+metadata:
+  name: all-openshift-clusters
+  namespace: openshift-gitops
+spec:
+  clusterSets:
+  - demo
+  predicates:
+  - requiredClusterSelector:
+      labelSelector:
+        matchLabels:
+          vendor: OpenShift
+  tolerations:
+  - key: cluster.open-cluster-management.io/unreachable
+    operator: Exists
+  - key: cluster.open-cluster-management.io/unavailable
+    operator: Exists
+---
+apiVersion: apps.open-cluster-management.io/v1beta1
+kind: GitOpsCluster
+metadata:
+  name: demo-gitops
+  namespace: openshift-gitops
+spec:
+  argoServer:
+    cluster: local-cluster
+    argoNamespace: openshift-gitops
+  placementRef:
+    apiVersion: cluster.open-cluster-management.io/v1beta1
+    kind: Placement
+    name: all-openshift-clusters

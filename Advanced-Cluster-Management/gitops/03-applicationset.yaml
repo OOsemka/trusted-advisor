@@ -1,0 +1,57 @@
+# The app goes to every cluster in the "demo" set that has the label environment=production.
+# Label one more cluster and the app shows up there on its own.
+apiVersion: cluster.open-cluster-management.io/v1beta1
+kind: Placement
+metadata:
+  name: production-clusters
+  namespace: openshift-gitops
+spec:
+  clusterSets:
+  - demo
+  predicates:
+  - requiredClusterSelector:
+      labelSelector:
+        matchExpressions:
+        - key: environment
+          operator: In
+          values:
+          - production
+  tolerations:
+  - key: cluster.open-cluster-management.io/unreachable
+    operator: Exists
+  - key: cluster.open-cluster-management.io/unavailable
+    operator: Exists
+---
+# One Argo CD Application per selected cluster (push model: the hub's Argo CD deploys to each cluster).
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: acm-demo-app
+  namespace: openshift-gitops
+spec:
+  generators:
+  - clusterDecisionResource:
+      configMapRef: acm-placement
+      labelSelector:
+        matchLabels:
+          cluster.open-cluster-management.io/placement: production-clusters
+      requeueAfterSeconds: 180
+  template:
+    metadata:
+      name: acm-demo-app-{{name}}
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/OOsemka/trusted-advisor.git
+        targetRevision: main
+        path: Advanced-Cluster-Management/gitops/app
+      destination:
+        server: '{{server}}'
+        namespace: acm-demo-app
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+        - CreateNamespace=true
+        - PruneLast=true
